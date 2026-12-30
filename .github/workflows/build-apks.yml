@@ -1,67 +1,23 @@
 
-name: Build ZarrinToyour APKs
+        - name: Inspect project files
+          run: |
+            mkdir -p project
+            ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)
+            echo "ZIP FILE: $ZIP_FILE"
+            if [ -z "$ZIP_FILE" ]; then
+              echo "No ZIP file found"
+              exit 1
+            fi
+            unzip -q "$ZIP_FILE" -d project
 
-on:
-  workflow_dispatch:
+            echo "===== PROJECT FILES ====="
+            find project -maxdepth 5 -type f | sort | head -300
 
-jobs:
-  build:
-    runs-on: ubuntu-24.04
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v5
-
-      - name: Extract project ZIP
-        run: |
-          mkdir -p project
-          ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
-          test -n "$ZIP_FILE"
-          unzip -q "$ZIP_FILE" -d project
-          rsync -a --exclude='.github' project/ ./
-
-      - name: Setup Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
-          packages: ''
-
-      - name: Install Android SDK Components
-        run: |
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      - name: Check Android SDK
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          which sdkmanager
-          sdkmanager --version
-
-      - name: Build APKs
-        run: |
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew --no-daemon \
-              :app:assembleDriverDebug \
-              :app:assembleEmployerDebug
-          else
-            echo "Gradle wrapper not found"
-            exit 1
-          fi
-
-      - name: Upload APKs
-        uses: actions/upload-artifact@v4
-        with:
-          name: ZarrinToyour-APKs
-          path: |
-            **/build/outputs/apk/**/*.apk
-          if-no-files-found: error
+            echo "===== GRADLE FILES ====="
+            find project -type f \( \
+              -name gradlew -o \
+              -name settings.gradle -o \
+              -name settings.gradle.kts -o \
+              -name build.gradle -o \
+              -name build.gradle.kts \
+            \) -print
