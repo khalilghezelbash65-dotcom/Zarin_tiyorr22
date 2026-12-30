@@ -14,11 +14,31 @@ jobs:
 
       - name: Extract project ZIP
         run: |
+          
+      - name: Inspect project files
+        run: |
           mkdir -p project
-          ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
-          test -n "$ZIP_FILE"
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)
+          echo "ZIP FILE: $ZIP_FILE"
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No ZIP file found"
+            exit 1
+          fi
+
           unzip -q "$ZIP_FILE" -d project
-          rsync -a --exclude='.github' project/ ./
+
+          echo "===== PROJECT FILES ====="
+          find project -maxdepth 5 -type f | sort | head -300
+
+          echo "===== GRADLE FILES ====="
+          find project -type f \( \
+            -name gradlew -o \
+            -name settings.gradle -o \
+            -name settings.gradle.kts -o \
+            -name build.gradle -o \
+            -name build.gradle.kts \
+          \) -print
 
       - name: Setup Java
         uses: actions/setup-java@v5
