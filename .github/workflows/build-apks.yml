@@ -12,37 +12,52 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v5
 
-      - name: Inspect project files
+      - name: Extract and Locate Android Project
+        shell: bash
         run: |
+          set -e
           mkdir -p project
+
           ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)
 
-          echo "ZIP FILE: $ZIP_FILE"
-
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: No ZIP file found"
+            echo "ERROR: ZIP file not found"
             exit 1
           fi
 
           unzip -q "$ZIP_FILE" -d project
 
-          echo "===== PROJECT FILES ====="
-          find project -maxdepth 5 -type f | sort | head -300
-
-          echo "===== GRADLE FILES ====="
-          find project -type f \( \
-            -name gradlew -o \
+          SETTINGS_FILE=$(find project -type f \( \
             -name settings.gradle -o \
-            -name settings.gradle.kts -o \
-            -name build.gradle -o \
-            -name build.gradle.kts \
-          \) -print
+            -name settings.gradle.kts \
+          \) | head -n 1)
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: settings.gradle not found"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "ERROR: app/build.gradle not found"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
 
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
@@ -57,29 +72,9 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Check Android SDK
+      - name: Build Driver and Employer APKs
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          which sdkmanager
-          sdkmanager --version
-
-      - name: Build APKs
-        run: |
-          echo "Searching for Gradle wrapper..."
-          GRADLEW=$(find project -type f -name gradlew | head -n 1)
-
-          if [ -z "$GRADLEW" ]; then
-            echo "ERROR: Gradle wrapper not found in ZIP"
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$GRADLEW")
-          echo "Project directory: $PROJECT_DIR"
-
-          cd "$PROJECT_DIR"
-          chmod +x gradlew
-
-          ./gradlew --no-daemon \
+          gradle -p "$PROJECT_DIR" --no-daemon \
             :app:assembleDriverDebug \
             :app:assembleEmployerDebug
 
@@ -88,5 +83,5 @@ jobs:
         with:
           name: ZarrinToyour-APKs
           path: |
-            **/build/outputs/apk/**/*.apk
+            project/**/build/outputs/apk/**/*.apk
           if-no-files-found: error
